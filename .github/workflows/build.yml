@@ -1,0 +1,50 @@
+name: build
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Unzip source
+        shell: pwsh
+        run: Expand-Archive -Path source.zip -DestinationPath src -Force
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r src/requirements.txt
+      - name: Build app-debug.exe
+        working-directory: src
+        run: pyinstaller --onefile --console --name app-debug --icon icon.ico --add-data "icon.ico;." main.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-debug
+          path: src/dist/app-debug.exe
+      - name: Make download page
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory site | Out-Null
+          Copy-Item src/dist/app-debug.exe site/
+          '<meta charset="utf-8"><meta name="viewport" content="width=device-width"><h1>AutoSketch</h1><a href="app-debug.exe" download>app-debug.exe 다운로드</a>' | Out-File -Encoding utf8 site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
